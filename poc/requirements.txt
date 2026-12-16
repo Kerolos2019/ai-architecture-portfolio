@@ -1,0 +1,17 @@
+# Mangawy Agent Assist PoC — Python 3.10+
+#   pip install -r requirements.txt
+langchain>=1.0,<2           # create_agent + middleware (PII, HITL, call limits, summarization)
+langgraph>=1.0              # checkpointer for HITL pause/resume (installed with langchain)
+langchain-openai>=1.0       # ChatOpenAI (generator) + OpenAIEmbeddings
+langchain-pinecone>=0.2     # PineconeVectorStore (dense search)
+pinecone>=7                 # Pinecone client (serverless index)
+python-dotenv>=1            # optional: read keys from poc/.env
+pytest>=8                   # test suite
+streamlit>=1.50             # browser UI: streamlit run streamlit_app.py (uses width="stretch")
+# Optional: local FAISS vector search (MANGAWY_VECTOR_BACKEND=faiss)
+# faiss-cpu>=1.8
+# Optional: a judge from a different model family than the generator
+# langchain-groq>=1         # JUDGE_MODEL=groq:qwen/qwen3-32b (needs GROQ_API_KEY)
+#
+# Tested with: langchain 1.6.0, langchain-core 1.9.4, langchain-openai 1.8.9,
+#              langchain-pinecone 0.2.13, langgraph 1.3.3, pinecone 7.3.0

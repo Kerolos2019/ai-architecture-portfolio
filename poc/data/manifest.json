@@ -1,0 +1,13 @@
+{
+  "_note": "Upload records (Section C). Only approved documents are ingested.",
+  "documents": [
+    {"doc_id": "tomato-winter-guide", "path": "raw/guides/tomato-winter-guide.md", "source_type": "guide",
+     "acl": "public", "owner": "agronomy", "approved": true},
+    {"doc_id": "supplier-x-npk-19", "path": "raw/brochures/supplier-x-npk-19.json", "source_type": "brochure",
+     "acl": "public", "owner": "procurement", "approved": true},
+    {"doc_id": "supplier-y-copper", "path": "raw/brochures/supplier-y-copper.json", "source_type": "brochure",
+     "acl": "public", "owner": "procurement", "approved": true},
+    {"doc_id": "contract-0412", "path": "clean/contracts/contract-0412.txt", "source_type": "contract",
+     "acl": "contracts_team", "owner": "legal", "approved": true, "pii_zone_source": "pii_zone/contract-0412.txt"}
+  ]
+}

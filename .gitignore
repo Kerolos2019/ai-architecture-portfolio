@@ -1,8 +1,26 @@
 __pycache__/
 *.py[cod]
+.pytest_cache/
+poc/data/store/
+poc/data/clean/
+poc/evals/review_queue.jsonl
+.env
 .venv/
 venv/
-.env
 *.log
+
+# secrets (keep poc/.env.example tracked)
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# editor / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# notebooks
 .ipynb_checkpoints/
-tools/

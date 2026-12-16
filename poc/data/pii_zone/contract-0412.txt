@@ -1,0 +1,12 @@
+Contract-farming agreement (OCR output, raw — PII zone only, never read by the RAG pipeline)
+Fictional sample data for the PoC.
+
+Clause 1 (البند ١): Parties. First party: Mahaseel. Second party: Ahmed Mohamed Ali — National ID 28501011234567 — Phone 01012345678.
+
+Clause 3 (البند ٣): The second party commits to plant 5 feddans of open-field tomato and deliver the full harvest to the first party.
+
+Clause 5 (البند ٥): Payment is made within 30 days of delivery, provided the quality matches the specifications in Clause 7.
+
+Clause 7 (البند ٧): Quality specifications. Fruits must be at least 60 mm in diameter, free of visible disease, and delivered within 24 hours of harvest.
+
+Clause 9 (البند ٩): The second party may cancel this agreement within 30 days of signing, except if seeds have already been delivered, in which case he must pay their cost.

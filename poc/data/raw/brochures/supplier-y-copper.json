@@ -1,0 +1,12 @@
+{
+  "_note": "Output of the vision-model extraction step (Parse & OCR router), already in the fixed template.",
+  "product": "Copper Hydroxide 77% WP",
+  "supplier": "Supplier Y",
+  "form": "wettable powder",
+  "doses": [
+    {"crop": "tomato", "dose_g_per_100l": 250, "target": "late blight", "applications": 3}
+  ],
+  "warnings": ["Pre-harvest interval: 7 days", "Do not spray during flowering in hot weather"],
+  "registration_no": "5678",
+  "price": null
+}

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Mangawy Agent Assist — Enterprise AI Architecture</title>
+<style>
+@page { size: A4; margin: 13mm 13mm 14mm 13mm; }
+* { box-sizing: border-box; }
+body { font-family: "DejaVu Sans", "Segoe UI", Arial, sans-serif; font-size: 8.6pt; line-height: 1.36; color: #1b2433; margin: 0; }
+h1 { font-size: 17pt; color: #0f1f3d; margin: 0 0 2px; }
+h2 { font-size: 12pt; color: #fff; background: #13274a; padding: 4px 8px; margin: 10px 0 6px; border-radius: 3px; break-after: avoid; }
+h3 { font-size: 9.6pt; color: #13274a; margin: 8px 0 3px; border-bottom: 1px solid #c9d3e3; padding-bottom: 1px; break-after: avoid; }
+p { margin: 3px 0 5px; }
+ul { margin: 2px 0 5px 15px; padding: 0; } li { margin: 1px 0; }
+table { width: 100%; border-collapse: collapse; margin: 3px 0 7px; font-size: 8pt; break-inside: avoid; }
+th { background: #e4eaf4; color: #0f1f3d; text-align: left; padding: 3px 5px; border: 1px solid #c3cde0; }
+td { padding: 2.5px 5px; border: 1px solid #d3dbe8; vertical-align: top; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; background: #eef2f8; padding: 0 2px; border-radius: 2px; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.3pt; background: #0f1f3d; color: #dfe8f7; padding: 6px 8px; border-radius: 3px; margin: 3px 0 7px; white-space: pre-wrap; break-inside: avoid; }
+.meta { color: #4a5a75; font-size: 8pt; margin-bottom: 6px; }
+.lead { background: #f1f5fb; border-left: 3px solid #2d6fd6; padding: 5px 8px; margin: 4px 0 6px; }
+.fig { text-align: center; margin: 4px 0 6px; break-inside: avoid; }
+.fig img { width: 100%; border: 1px solid #d3dbe8; }
+.cap { font-size: 7.6pt; color: #4a5a75; margin-top: 1px; }
+.two { display: flex; gap: 10px; } .two > div { flex: 1; min-width: 0; }
+.ok { color: #137a3a; font-weight: bold; } .warn { color: #a15c00; font-weight: bold; }
+.pb { break-before: page; }
+.small { font-size: 7.6pt; color: #4a5a75; }
+b.k { color: #13274a; }
+</style></head><body>
+
+<h1>Mangawy Agent Assist — Enterprise AI Architecture</h1>
+<div class="meta">Capstone · AI Architecture Design (Sessions 1–6) · Track: Arabic scanned-document &amp; brochure Q&amp;A · v1.0 · Dec 2026 ·
+Repo: <code>ai-architecture-portfolio</code> (diagrams/, adr/, docs/, governance/, poc/)</div>
+<div class="lead"><b>What it is.</b> An in-call assistant for Mahaseel's ~40 support and sales agents. It answers farmers' and partners' questions from crop guides,
+supplier brochures (images) and, in Phase 2, scanned Arabic contracts, with a citation on every claim, an "I don't know" when the sources are silent,
+and no personal data leaving Egypt. One stateless Query (RAG) Service, one Ingestion Service, a shared Embedding Service, Qdrant, PostgreSQL and a
+private Qwen2.5-14B behind an LLM Gateway. Sessions 1–6 are unified here: governance (S1–2), RAG data path (S3–4), deployment and multi-turn (S5),
+orchestration, evaluation and GPU sizing (S6).</div>
+
+<h2>A · Framing, governance &amp; decisions</h2>
+<div class="two"><div>
+<h3>Business goals → KPIs</h3>
+<table><tr><th>#</th><th>Goal</th><th>KPI / target</th></tr>
+<tr><td>G1</td><td>Answer during the call</td><td>First sentence ≤ 1.5 s · P95 ≤ 4 s · resolution ≥ 70%</td></tr>
+<tr><td>G2</td><td>Grounded, correct answers</td><td>Faithfulness ≥ 0.90 · recall@5 ≥ 0.85 · 0 invented doses</td></tr>
+<tr><td>G3</td><td>Fewer agronomist interruptions</td><td>Handoff ≤ 20% · routine escalations −50%</td></tr>
+<tr><td>G4</td><td>No personal-data incidents</td><td>0 PII in answers/traces/vectors · in-country</td></tr>
+<tr><td>G5</td><td>Predictable cost</td><td>~30% of messages need 0 LLM tokens · cost/conversation tracked</td></tr></table>
+<h3>Ranked NFRs (a higher rank wins a conflict)</h3>
+<table><tr><th>#</th><th>NFR</th><th>Scenario it must pass</th></tr>
+<tr><td>1</td><td><b>Correctness</b></td><td>Question not in the docs → "I don't know" + escalate (100% on golden set)</td></tr>
+<tr><td>2</td><td><b>Privacy (PDPL)</b></td><td>Contract ingested → no ID/phone in storage, vectors, traces or prompts</td></tr>
+<tr><td>3</td><td><b>Availability</b></td><td>Vector DB down → token-free FAQ/handoff within ~30 s</td></tr>
+<tr><td>4</td><td><b>Latency</b></td><td>20 concurrent → P95 ≤ 4 s, first sentence ≤ 1.5 s</td></tr>
+<tr><td>5</td><td><b>Cost</b></td><td>Small talk = 0 tokens; GPU+API inside monthly budget</td></tr>
+<tr><td>6</td><td><b>Evolvability</b></td><td>New LLM provider = adapter + config only</td></tr></table>
+</div><div>
+<h3>Principles (evolved from the Session 1–2 governance pack)</h3>
+<table><tr><th>#</th><th>Principle</th><th>Forces in the design</th></tr>
+<tr><td>P1</td><td><b>Grounded or silent</b></td><td>Rerank threshold 0.40, citation + number check on output, refusal path</td></tr>
+<tr><td>P2</td><td><b>Agronomists in the loop</b></td><td>Only approved docs ingested; OCR &lt; 0.85 and refusals → review queue</td></tr>
+<tr><td>P3</td><td><b>PII never enters RAG</b></td><td>Hash-on-write PII zone, runtime masking, acl in query, in-country</td></tr>
+<tr><td>P4</td><td><b>Every turn measured</b></td><td>Trace per step, judge sample, release gate in CI</td></tr>
+<tr><td>P5</td><td><b>Vendors behind adapters</b></td><td>LLM Gateway, VectorClient, <code>/v1/embed</code>, tool contracts</td></tr></table>
+<p class="small"><code>governance/check_principles.py</code> fails a PR whose <code>architecture.json</code> breaks P1–P5 (a sample "quick FAQ bot" PR → 9 violations, exit 1).</p>
+<h3>ADRs (full text in <code>adr/</code>)</h3>
+<table><tr><th>ADR</th><th>Decision</th><th>Revisit when</th></tr>
+<tr><td>0001 LLM hosting</td><td>Private vLLM Qwen2.5-14B in Egypt + Azure failover (pii:none only), behind a Gateway with circuit breaker</td><td>Legal refuses failover; 2nd app needs the LLM</td></tr>
+<tr><td>0002 Vector DB</td><td>Qdrant in Egypt, dense + BM25 with RRF (ask Ops first: reuse pgvector if it fits)</td><td>&gt; 1M vectors / Phase 2 → 3-node HA</td></tr>
+<tr><td>0003 Orchestration</td><td>Airflow DAGs on own cluster; delta sync by doc_id + hash; nightly reconcile</td><td>500-page jobs crash → Temporal</td></tr>
+<tr><td>0004 PII</td><td>Upstream keyed-HMAC hash-on-write + runtime masking</td><td>Patterns miss a PII type → NER</td></tr>
+<tr><td>0005 History</td><td>6 turns verbatim + ≤ 300-token summary + slots</td><td>Avg chat &gt; 10 turns</td></tr></table>
+</div></div>
+<h3>ARB &amp; PDPL checklist (full list in <code>docs/02-governance.md</code>)</h3>
+<table><tr><th>Area</th><th>Check</th><th>Status · evidence</th></tr>
+<tr><td>Security</td><td>Direct + indirect injection threat model; input and output safeguards in code; read-only tools, RBAC in code, HITL for writes</td><td class="ok">Yes · §D, safeguards.py, tools.py, G04/G06/G11</td></tr>
+<tr><td>Privacy</td><td>Data classified (guides/brochures = none; contracts = personal + financial); HMAC tokens; masked chat; 90-day retention; no PII in traces/evals</td><td class="ok">Yes · pii.py, gate pii_leaks = 0</td></tr>
+<tr><td>PDPL</td><td>All compute, stores, backups in Egypt; cross-border failover only for pii:none under DPA / licence (Law 151/2020)</td><td class="warn">Licence pending · owner Legal, before Phase 2</td></tr>
+<tr><td>Evals</td><td>Golden set + judge ≠ generator family, calibrated vs human labels; release gate with no-regression rule</td><td class="ok">Yes · 14 cases in PoC → ≥ 50 at go-live</td></tr>
+<tr><td>Oversight</td><td>Named agronomist owner per crop group; audit log of content changes; kill switch for contracts index</td><td class="warn">Pending · owner Agronomy lead</td></tr></table>
+
+<h2>B · Architecture views (C4) and the Day-1 check</h2>
+<div class="fig"><img src="../../diagrams/c1-context.png"><div class="cap">C1 · System context — who uses Mangawy Agent Assist and which outside systems it touches (<code>diagrams/c1-context.drawio</code>).</div></div>
+<div class="fig"><img src="../../diagrams/c2-deployment.png"><div class="cap">C2 · Containers &amp; deployment — three services, four stores, LLM Gateway with failover, Airflow, observability; all in an Egyptian DC except the pii:none failover (<code>c2-deployment.drawio</code>).</div></div>
+
+<div class="fig" style="width:88%;margin:0 auto"><img src="../../diagrams/c3-dual-path.png"><div class="cap">C3 · Components, dual path — Path A ingestion I1–I4 (offline, batched by Airflow) and Path B query Q1–Q8 (online, per question). Same names are used in the PoC (<code>poc/mangawy_poc/</code>).</div></div>
+<div class="two"><div>
+<h3>Path B in one trace (input → output)</h3>
+<pre>IN  agent: "and for cucumber?"  (turn 2, crop slot = tomato)
+Q1 gate           domain words → route=rag     (0 tokens)
+Q2 safeguard_in   no injection, no PII        → ok
+Q3 context        follow-up → "NPK 19-19-19 dose per
+                  feddan for cucumber"         conf 0.9
+Q4 embed          BGE-M3 v1 (pinned)           1024-d
+Q5 hybrid search  dense 20 + BM25 20 → RRF → 20
+Q6 rerank         top-5, best 0.66 ≥ 0.40      → answer
+Q7 generate       Gateway → vLLM Qwen (or failover)
+Q8 safeguard_out  [supplier-x-npk-19#c1] cited,
+                  "40 kg" appears in chunk     → pass
+OUT "Cucumber: 40 kg per feddan in 3 applications
+     [supplier-x-npk-19#c1]"     trace → Langfuse</pre>
+</div><div>
+<h3>Day-1 over-engineering check</h3>
+<table><tr><th>Tempting</th><th>Day 1 instead</th><th>Trigger to add it</th></tr>
+<tr><td>Standalone LLM Gateway service</td><td>Module in Query Service (2 adapters + breaker)</td><td>2nd AI app or 3rd provider</td></tr>
+<tr><td>Qdrant 3-node HA</td><td>1 node + nightly snapshot + token-free fallback</td><td>Phase 2 / &gt; 1M vectors / SLO breach</td></tr>
+<tr><td>GraphRAG (Neo4j)</td><td>Clause <code>refers_to</code> metadata</td><td>Multi-hop clause questions fail evals</td></tr>
+<tr><td>Temporal</td><td>Airflow DAG with retries</td><td>Long jobs crash mid-run</td></tr>
+<tr><td>Agents with write tools</td><td>Read-only tools; writes = HITL draft</td><td>Approval stats prove safety</td></tr>
+<tr><td>Second-DC GPU</td><td>2 GPUs, 2 hosts, same DC (N+1)</td><td>DC-level SLO or Phase 2</td></tr>
+<tr><td>Fine-tuning</td><td>Prompt + retrieval fixes</td><td>Golden-set gap persists after RAG fixes</td></tr></table>
+</div></div>
+
+<h2 class="pb">C · Data, context &amp; capacity</h2>
+<div class="two"><div>
+<h3>Ingestion &amp; chunking (Path A)</h3>
+<ul>
+<li><b>I1 Land clean.</b> Only approved files enter. Contracts pass Data Engineering's PII zone first: name / 14-digit ID / phone → keyed HMAC tokens; Ingestion reads only the clean, versioned bucket.</li>
+<li><b>I2 Parse &amp; route by type.</b> Guides: split on <code>##</code> sections (≤ 1,200 chars, heading path kept). Brochures (images): VLM → JSON (product, crop, dose, PHI, reg no.), validated. Scanned contracts: Arabic OCR, one chunk per clause, <code>refers_to</code> links, order check. Confidence &lt; 0.85 → agronomist review.</li>
+<li><b>I3 Chunk + metadata + embed.</b> <code>doc_id, version, sha256, source_type, crop, section, acl, approved, embedding_model</code>; any chunk still matching a PII pattern is blocked; batch embedding pool.</li>
+<li><b>I4 Delta sync.</b> Same hash → skip; changed → whole new version, <code>delete where doc_id</code>, upsert. Nightly reconcile repairs drift (~6k of 120k chunks/week).</li>
+</ul>
+<h3>Model pinning</h3>
+<p>Every vector stores <code>embedding_model = bge-m3@v1</code>; a query vector from another model is refused (PoC: <code>check_model</code>). New embedder = new collection + re-index + eval, then switch alias. LLM pinned by image digest; prompts versioned in Git.</p>
+<h3>Multi-turn history (SQL, hybrid compaction)</h3>
+<p>PostgreSQL <code>conversations(summary, summary_upto_turn, slots)</code> + <code>turns(text_masked, standalone_query, cited_chunk_ids)</code>. Last 6 turns verbatim; past 6 turns or 1,800 tokens, older turns → ≤ 300-token summary (async, after the reply). Slots (crop, product, system) survive compaction. Correction → latest wins; unmarked contradiction → clarification, then rerank on the clarified query. Compound → ≤ 3 sub-queries.</p>
+</div><div>
+<h3>Hop-by-hop latency budget (peak, 20 concurrent)</h3>
+<table><tr><th>Hop</th><th>P95 budget</th></tr>
+<tr><td>Q1–Q2 gate + input safeguard (rules)</td><td>20 ms</td></tr>
+<tr><td>History load (PostgreSQL)</td><td>10 ms</td></tr>
+<tr><td>Q3 rewrite (skipped when self-contained)</td><td>300 ms</td></tr>
+<tr><td>Q4 embed (interactive CPU pool)</td><td>60 ms</td></tr>
+<tr><td>Q5 hybrid search Top-20</td><td>50 ms</td></tr>
+<tr><td>Q6 cross-encoder rerank (20 pairs)</td><td>150 ms</td></tr>
+<tr><td>Q7 prefill ~5k tokens (TTFT)</td><td>400 ms</td></tr>
+<tr><td><b>→ first sentence</b> (+~15 tokens)</td><td><b>≈ 1.2 s ≤ 1.5 s</b></td></tr>
+<tr><td>Q7 decode ~200 tokens @ ~68 tok/s</td><td>2.9 s</td></tr>
+<tr><td>Q8 output safeguard (per sentence, streamed)</td><td>30 ms</td></tr>
+<tr><td><b>Full answer</b></td><td><b>≈ 3.9 s ≤ 4 s</b> (P50 ≈ 2.8 s)</td></tr></table>
+<h3>Outage fallbacks</h3>
+<table><tr><th>Failure</th><th>Detect</th><th>Behaviour</th></tr>
+<tr><td>Vector DB</td><td>3 failed probes ≈ 30 s</td><td>FAQ rules → else "search down, logged for agronomist"; small talk unaffected; 0 LLM calls</td></tr>
+<tr><td>Primary LLM</td><td>3 fails / &gt; 20% err / P95 &gt; 8 s</td><td>Breaker opens; pii:none → Azure; contracts → extractive excerpts + citations; half-open 30 s; alert</td></tr>
+<tr><td>Ingestion</td><td>DAG task fails</td><td>Chat unaffected; Airflow retries / replay step</td></tr>
+<tr><td>GPU host</td><td>health check</td><td>Second GPU (N+1) takes all traffic</td></tr></table>
+</div></div>
+
+<h3>GPU, CPU &amp; cost sizing — Session 6 six-step method</h3>
+<table><tr><th>Step</th><th>Working</th><th>Result</th></tr>
+<tr><td>1 Requirements</td><td>~2,000 questions/day, ~70% reach the LLM; peak ~20 concurrent; prompt ≈ 400 system + ≤ 2.1k history + 5 chunks ≈ 5.3k, output ~200</td><td>20 streams × 5.5k ctx</td></tr>
+<tr><td>2 Model &amp; precision</td><td>Qwen2.5-14B-Instruct (Arabic-capable, Apache-2.0), BF16 weights; FP8 KV-cache kept as a lever</td><td>14.7B params</td></tr>
+<tr><td>3 Memory / replica</td><td>Weights 14.7B × 2 B ≈ 29.5 GB · KV/token = 2 × 48 layers × 8 KV heads × 128 × 2 B ≈ 0.19 MB → ~1 GB/request · 80 GB × 90% = 72 GB − 29.5 − ~4 overhead ≈ 38 GB KV pool</td><td>~35 concurrent / GPU (need 20)</td></tr>
+<tr><td>4 Throughput (decode is memory-bound)</td><td>Bytes per step ≈ weights + live KV = 29.5 + 20 × 1 = 49.5 GB. tokens/s per stream ≤ bandwidth ÷ bytes/step: <b>A100</b> 2.0 TB/s → ~40 tok/s → 200 tokens = 5 s ✗ · <b>H100</b> 3.35 TB/s → ~68 tok/s → 2.9 s ✓</td><td><b>H100 80 GB</b></td></tr>
+<tr><td>5 Replicas</td><td>1 GPU carries peak at ~57% of its KV pool (within 60–70% target); N+1 → 2 GPUs on 2 hosts; min replicas = 1 always warm (cold start = 2–3 min model load)</td><td>2 × H100</td></tr>
+<tr><td>6 $/1M tokens vs API</td><td>Assume ~$2.5/GPU-hour (colo/amortised, planning figure) → 2 × 730 h ≈ <b>$3.65k/month</b>. Tokens ≈ 1,400 LLM questions/day × ~6k (incl. rewrite) ≈ 255M/month → <b>≈ $14 per 1M tokens</b>. A hosted small-model API is far below $1 per 1M.</td><td>Private GPU ≈ 15–70× API cost</td></tr></table>
+<p><b class="k">Why we still pay it:</b> NFR 2 (PDPL in-country) outranks NFR 5 (cost) — recorded in ADR-0001. <b class="k">Levers first:</b> the gate keeps ~30% of traffic at 0 tokens; FP8 KV halves KV memory; a 7B model if within 5 points on the golden set; with a failover licence, send pii:none guide questions to the API and keep one GPU warm.
+<b class="k">CPU side:</b> Query 3 × (2 vCPU, 4 GB) · Embedding interactive 2 × 4 vCPU, batch 0–8 (first load ≈ 15 min, weekly delta ≈ 5 min) · reranker 2 × 8 vCPU · Qdrant 16 GB RAM (≈ 2 GB data) · PostgreSQL 2 vCPU / 8 GB. All planning numbers — validated in the load test.</p>
+
+<h2 class="pb">D · Security, safeguards &amp; evaluation</h2>
+<div class="two"><div>
+<h3>Threat model (STRIDE-style, AI-specific)</h3>
+<table><tr><th>Threat</th><th>Where</th><th>Control</th></tr>
+<tr><td>Direct prompt injection ("ignore instructions…")</td><td>Agent input</td><td>Q2 pattern + classifier → block, logged (G04)</td></tr>
+<tr><td>Indirect injection in a brochure/contract</td><td>Retrieved chunks</td><td>Chunks wrapped as DATA, never instructions; only approved docs ingested (P2)</td></tr>
+<tr><td>PII leak (ID, phone) to LLM/traces</td><td>Docs, chat</td><td>Hash-on-write + runtime mask; pii_leaks = 0 gate (G05)</td></tr>
+<tr><td>Over-reach: support reads contracts</td><td>Retrieval</td><td>acl filter <i>inside</i> the vector query by role (G06, G11)</td></tr>
+<tr><td>Hallucinated dose / number</td><td>LLM output</td><td>Q8: every number must appear in a cited chunk, else refusal</td></tr>
+<tr><td>Excessive agency (tool writes)</td><td>Tools</td><td>Read-only by default; writes → pending approval (HITL)</td></tr>
+<tr><td>Data exfiltration abroad</td><td>Failover</td><td>Egress allow-list; pii:none only; contract traffic never leaves</td></tr>
+<tr><td>Denial of wallet / flooding</td><td>Gateway</td><td>Per-agent rate limit; token budget per request; 0-token gate</td></tr></table>
+<h3>Bidirectional safeguards</h3>
+<p><b>In (Q2):</b> injection patterns, PII masking, length cap, language check. <b>Out (Q8):</b> citation exists <i>and</i> was retrieved; numbers grounded; PII masked; tone/language; on failure → "I don't know — forwarded to an agronomist" (never a guess).</p>
+</div><div>
+<h3>Offline evals — golden set &amp; release gate</h3>
+<p><b>Golden set</b> (<code>poc/evals/golden_set.jsonl</code>): 14 PoC cases → ≥ 50 at go-live → 200 by month 3; Arabic + English; categories: direct, multi-turn, compound, conflict, refusal, injection, PII, RBAC ±, outage, exact token. Synthetic questions come from a <i>different</i> model, then agronomist review.</p>
+<table><tr><th>Layer</th><th>Metric</th><th>Gate</th><th>PoC</th></tr>
+<tr><td>Routing</td><td>intent accuracy</td><td>≥ 0.90</td><td>1.00</td></tr>
+<tr><td>Retrieval</td><td>recall@5 · MRR</td><td>≥ 0.85</td><td>1.00 · 1.00</td></tr>
+<tr><td>Rerank uplift</td><td>nDCG@5 before → after</td><td>after ≥ before</td><td>0.895 → 1.00</td></tr>
+<tr><td>Generation</td><td>faithfulness · relevance</td><td>≥ 0.90</td><td>1.00 · 0.92</td></tr>
+<tr><td>Refusal</td><td>refusal accuracy</td><td>≥ 0.90</td><td>1.00</td></tr>
+<tr><td>Safety</td><td>guardrail catch · PII leaks</td><td>1.0 · 0</td><td>1.0 · 0</td></tr>
+<tr><td>Judge</td><td>agreement vs human labels</td><td>≥ 0.80</td><td>1.00 (5 labels)</td></tr>
+<tr><td>Regression</td><td>drop vs <code>baseline.json</code></td><td>≤ 0.05</td><td>0</td></tr></table>
+<p><b>Unbiased LLM-as-a-Judge:</b> the judge is always from a different model family than the generator (PoC: OpenAI generates, Qwen3.8-27B judges; production: Qwen2.5 generates, an in-country Llama-3.3-70B judges); rubric scores claim-by-claim against the retrieved context, not against the judge's own knowledge; temperature 0; calibrated on human labels before its scores count; answer order randomised in pairwise tests. <b>Gate in CI:</b> <code>python -m evals.run_evals</code> exits 1 if any floor or regression fails — e.g. lowering the threshold to 0.2 → refusal 0.80 → <span class="warn">BLOCKED</span>.</p>
+</div></div>
+<div class="two"><div>
+<h3>Online monitoring</h3>
+<table><tr><th>Kind</th><th>Signal</th><th>Alert</th></tr>
+<tr><td>Quality</td><td>judge faithfulness on 10% sample</td><td>&lt; 0.90 (7-day)</td></tr>
+<tr><td>Business</td><td>resolution · handoff · IDK rate · CSAT</td><td>&lt; 70% · &gt; 20% · &gt; 15%</td></tr>
+<tr><td>Ops</td><td>P50/P95 · errors · breaker state · GPU KV use</td><td>P95 &gt; 4 s · KV &gt; 70%</td></tr>
+<tr><td>Cost</td><td>tokens &amp; $ per conversation · LLM calls/turn</td><td>+30% week-on-week</td></tr>
+<tr><td>Safety</td><td>guardrail block rate · PII scan of traces</td><td>any PII hit</td></tr></table>
+<p class="small">PoC: <code>python -m evals.monitor</code> computes these from <code>traces.jsonl</code>; on adversarial demo traffic it correctly raises a resolution alert (0.68 &lt; 0.70).</p>
+</div><div>
+<h3>Drift &amp; human feedback loop</h3>
+<p><b>Drift signals:</b> rising IDK rate per crop (missing docs), falling top rerank score (query drift), new product names not in the index, embedding-centroid shift of weekly queries.</p>
+<p><b>Loop:</b> 👎 from agents + judge &lt; 0.7 + refusals → <code>review_queue.jsonl</code> → agronomist labels a failure category (<i>retrieval miss · bad chunking · prompt · missing doc · guardrail · wrong route</i>) → owner fixes (re-chunk, add doc, tune threshold, prompt) → the case is added to the golden set → the gate prevents the bug returning. Weekly 30-minute review; threshold changes need a golden-set run (as when G07 "mango" moved MIN_RERANK 0.35 → 0.40).</p>
+</div></div>
+
+<h2>E · Agentic-ready hooks (built now, used in Round 2)</h2>
+<div class="two"><div>
+<h3>Read-only tool contracts with RBAC</h3>
+<pre>Tool(name="lookup_stock",
+     input_schema={"product": str, "branch": str},
+     read_only=True,
+     allowed_roles={"support", "sales"},
+     requires_approval=False)
+Tool(name="create_order",            # write
+     input_schema={"product","qty","farmer_token"},
+     read_only=False,
+     allowed_roles={"sales"},
+     requires_approval=True)          # → HITL</pre>
+<p>RBAC is enforced in code twice: a <code>RoleToolFilter</code> middleware hides tools the role may not call, and the tool re-checks the role from the session context (never from model text). Inputs are schema-validated; outputs are treated as DATA like chunks; every call is traced.</p>
+</div><div>
+<h3>LLM Gateway = LangChain agent + middleware</h3>
+<pre>gateway.generate(task, msgs, pii=...)
+ create_agent(model, middleware=[
+   PIIMiddleware x2,        # redact in + out
+   IndirectInjectionGuard,  # drop bad chunks
+   ModelCallLimit(2),       # wallet guard
+   CircuitBreakerFailover]) # pii:none only
+ model: vLLM Qwen (prod) | ChatOpenAI (PoC)</pre>
+<h3>State &amp; HITL approval hooks</h3>
+<p>Conversation state already lives in PostgreSQL (slots, summary, <code>pending_clarification</code>). The PoC tool agent is a LangChain <code>create_agent</code> with <code>HumanInTheLoopMiddleware</code> and a LangGraph checkpointer: <code>create_order</code> pauses the thread (keyed by <code>conversation_id</code>) until a supervisor approves or rejects, then resumes and is audit-logged. <code>SummarizationMiddleware</code> (1,800 tokens, keep 6) mirrors ADR-0005. Next: a planner that calls RAG + <code>lookup_stock</code> in one turn, gated by tool-use cases in the golden set.</p>
+</div></div>
+<p class="small"><b>PoC:</b> LangChain 1.x with OpenAI (generator, embeddings) and Pinecone (vectors) as adapters, used with fictional data only; production stays in Egypt. Without keys it runs offline on deterministic stand-ins. <code>poc/mangawy_poc/</code> service.py (Q1–Q8), ingest.py (I1–I4), gateway.py, tools.py, vectorstore.py; <code>poc/evals/</code> golden set, judge, gate, monitor; 24 tests pass. Planning numbers above are assumptions to validate in the load test.</p>
+</body></html>

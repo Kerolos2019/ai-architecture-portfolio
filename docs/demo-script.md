@@ -1,0 +1,23 @@
+# Demo video script — 3 to 5 minutes
+
+**Setup before recording**
+- Terminal font size ≥ 16, dark theme, window ~120 columns wide.
+- `cd ai-architecture-portfolio/poc`, then `rm -rf data/store data/clean` so ingestion runs fresh on camera.
+- Open `diagrams/c3-dual-path.png` in a second window, so you can point at Q1–Q8 while the trace prints.
+- `pip install -r requirements.txt` once. Optional: put `OPENAI_API_KEY` and `PINECONE_API_KEY` in `poc/.env` to show the real services, and run `python -m mangawy_poc.cli providers` first to confirm they connect. Without keys the offline stand-ins run, and the script works either way (offline output is the same every time, which makes rehearsal easier).
+- Recorder: OBS or the built-in Windows/macOS screen recorder. Upload to YouTube as **Unlisted** and paste the link into the root `README.md`.
+
+| Time | Show on screen | Say (word for word, or close to it) |
+|---|---|---|
+| 0:00–0:25 | `capstone/walkthrough-slides.pdf`, slide 1 | "This is Mangawy Agent Assist. It helps Mahaseel's support and sales agents answer farmers during the call, using crop guides, supplier brochures and scanned contracts. Every claim has a citation. When the documents say nothing, it says 'I don't know'. And no personal data leaves Egypt." |
+| 0:25–0:50 | Slide 6 (C3 dual path) | "There are two paths. Path A ingests documents offline, steps I1 to I4. Path B answers one question online, steps Q1 to Q8. The PoC uses the same names, so you can follow the diagram while it runs." |
+| 0:50–1:15 | Run `python -m mangawy_poc.cli demo`, stop on the PATH A block | "Path A first. The contract goes through the PII zone, and three personal values become HMAC tokens before the RAG pipeline ever sees them. Then four documents become twelve chunks, all embedded with one pinned model and stored in Pinecone. Every provider here is an adapter: in production these are Qwen, BGE-M3 and Qdrant inside Egypt." |
+| 1:15–2:05 | Scroll through the first Path B questions | "A greeting costs zero LLM calls, because the gate answers it with a template. Next, the NPK dose for tomato comes back with citations. Then 'and for cucumber?': the context builder rewrites it into a standalone query, and the answer is 40 kg from the brochure. A phone number typed by the agent is masked before anything else. A prompt injection is blocked. Support asks about cancelling a contract and gets 'I don't know', because contract chunks are filtered out for that role. The contracts team asks the same question and gets clause 9." |
+| 2:05–2:35 | The mango, clarify and compound questions | "Mango isn't in our documents. The best rerank score is below 0.40, so it refuses. It doesn't guess. 'And for open-field' conflicts with greenhouse, so it asks a clarification question. A compound question is split in two, and each part gets its own citation." |
+| 2:35–3:10 | The Section E block, then OUTAGE 1 | "The tool agent is a LangChain create_agent. When a sales agent asks to create an order, the HumanInTheLoop middleware pauses it. The supervisor approves and the order is created; on the second order the supervisor rejects, and nothing runs. Support never even sees the create_order tool, because the RoleToolFilter middleware hides it. Now the vector DB goes down. Document questions fall back to approved FAQs with zero tokens, and small talk keeps working." |
+| 3:10–3:40 | OUTAGE 2 and compaction | "Now the primary LLM fails three times, and the circuit breaker, a custom LangChain middleware, opens and alerts on-call. Guide questions marked pii:none fail over. Contract questions never leave Egypt, so they get extractive excerpts instead. Finally, after eight turns, the older turns are compacted into a summary and the slots are kept." |
+| 3:40–4:20 | Run `MANGAWY_OFFLINE=1 python -m evals.run_evals` | "This is the release gate: fourteen golden cases covering routing, recall at 5, rerank uplift, faithfulness, refusals, guardrails and PII leaks. The judge model is from a different family than the generator, and it's calibrated against human labels. The gate passed." |
+| 4:20–4:45 | Run `MIN_RERANK_SCORE=0.2 MANGAWY_OFFLINE=1 python -m evals.run_evals` | "If someone lowers the threshold to 0.2, refusal accuracy drops and the gate blocks the release. That's principle P1, grounded or silent, enforced in CI." |
+| 4:45–5:00 | Slide 7 (capacity) | "In production, this runs on two H100s in Egypt, sized with the six-step method. The full architecture document and the ADRs are in the repo. Thank you." |
+
+**If you are short on time:** skip the compound question and the `monitor` command. Keep the refusal, the RBAC, the two outages and the gate, because they carry the most rubric points.

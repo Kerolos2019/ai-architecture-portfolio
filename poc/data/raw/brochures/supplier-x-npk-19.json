@@ -1,0 +1,13 @@
+{
+  "_note": "Output of the vision-model extraction step (Parse & OCR router), already in the fixed template.",
+  "product": "NPK 19-19-19",
+  "supplier": "Supplier X",
+  "form": "water-soluble crystals",
+  "doses": [
+    {"crop": "tomato", "dose_kg_per_feddan": 50, "applications": 3},
+    {"crop": "cucumber", "dose_kg_per_feddan": 40, "applications": 3}
+  ],
+  "warnings": ["Stop applying 14 days before harvest", "Do not mix with calcium fertilizers"],
+  "registration_no": "1234",
+  "price": null
+}

@@ -1,0 +1,11 @@
+{
+  "_note": "Agronomist-approved answers. Served by the token-free rule-based fallback when the Vector DB is down.",
+  "faqs": [
+    {"keywords": ["npk", "tomato", "dose"],
+     "answer": "Open-field tomato: NPK 19-19-19 at 15 kg per feddan in week 1, then NPK 12-12-36 at 20 kg per feddan in weeks 6-8 (approved FAQ #1)."},
+    {"keywords": ["copper", "harvest"],
+     "answer": "Copper Hydroxide 77% WP has a 7-day pre-harvest interval (approved FAQ #2)."},
+    {"keywords": ["whitefly"],
+     "answer": "Use yellow sticky traps and remove infected plants early (approved FAQ #3)."}
+  ]
+}

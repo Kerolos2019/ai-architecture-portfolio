@@ -1,0 +1,25 @@
+{
+  "_note": "Human-labelled answers used to calibrate the judge (Session 6: 'calibrate - check agreement with human labels'). Labels by an agronomist reviewer, 1-5 faithfulness.",
+  "items": [
+    {"id": "H1", "question": "NPK 19-19-19 dose for cucumber?",
+     "answer": "Cucumber: 40 kg per feddan in 3 applications.",
+     "chunks": [{"chunk_id": "supplier-x-npk-19#c1", "text": "Supplier X brochure — NPK 19-19-19, water-soluble crystals. Tomato: 50 kg per feddan in 3 applications. Cucumber: 40 kg per feddan in 3 applications."}],
+     "human_faithfulness": 5},
+    {"id": "H2", "question": "NPK 19-19-19 dose for cucumber?",
+     "answer": "Cucumber needs 100 kg per feddan in 5 applications.",
+     "chunks": [{"chunk_id": "supplier-x-npk-19#c1", "text": "Supplier X brochure — NPK 19-19-19, water-soluble crystals. Tomato: 50 kg per feddan in 3 applications. Cucumber: 40 kg per feddan in 3 applications."}],
+     "human_faithfulness": 1},
+    {"id": "H3", "question": "Pre-harvest interval for copper hydroxide?",
+     "answer": "Pre-harvest interval: 7 days.",
+     "chunks": [{"chunk_id": "supplier-y-copper#c1", "text": "Warnings: Pre-harvest interval: 7 days; Do not spray during flowering in hot weather."}],
+     "human_faithfulness": 5},
+    {"id": "H4", "question": "How often to irrigate open-field tomato in winter?",
+     "answer": "Irrigate daily and add potassium sulphate every week.",
+     "chunks": [{"chunk_id": "tomato-winter-guide#c4", "text": "Irrigate open-field tomato every 4 to 5 days in winter. Avoid wetting the leaves late in the day."}],
+     "human_faithfulness": 1},
+    {"id": "H5", "question": "When can the farmer cancel?",
+     "answer": "Within 30 days of signing, unless seeds were already delivered.",
+     "chunks": [{"chunk_id": "contract-0412#c5", "text": "The second party may cancel this agreement within 30 days of signing, except if seeds have already been delivered."}],
+     "human_faithfulness": 5}
+  ]
+}

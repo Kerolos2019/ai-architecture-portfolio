@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mangawy Agent Assist — walkthrough</title>
+<style>
+@page { size: 13.333in 7.5in; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "DejaVu Sans", "Segoe UI", Arial, sans-serif; color: #e6edf8; }
+.s { width: 13.333in; height: 7.5in; background: #0b1a33; padding: 0.45in 0.6in 0.4in; position: relative; break-after: page; overflow: hidden;
+     background-image: radial-gradient(circle at 92% 8%, rgba(56,120,220,.18), transparent 40%); }
+.n { position: absolute; bottom: 0.22in; right: 0.6in; font-size: 10pt; color: #6f86ad; }
+.f { position: absolute; bottom: 0.22in; left: 0.6in; font-size: 10pt; color: #6f86ad; }
+.tag { font-size: 13pt; color: #6fb1ff; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+h1 { font-size: 30pt; color: #fff; line-height: 1.15; }
+h2 { font-size: 28pt; color: #fff; margin-bottom: 18px; }
+h3 { font-size: 16.5pt; color: #8cc4ff; margin: 8px 0 8px; }
+p, li { font-size: 16pt; line-height: 1.42; color: #d5def0; }
+ul { margin-left: 20px; } li { margin: 3px 0; }
+b { color: #fff; } .acc { color: #ffd166; } .ok { color: #5fd38d; } .bad { color: #ff7b7b; }
+.cols { display: flex; gap: 0.35in; } .cols > div { flex: 1; min-width: 0; }
+.card { background: #13284d; border: 1px solid #24406f; border-radius: 10px; padding: 12px 16px; }
+.img { background: #fff; border-radius: 10px; padding: 6px; text-align: center; }
+.img img { max-width: 100%; max-height: 100%; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5pt; }
+th { text-align: left; color: #8cc4ff; border-bottom: 1px solid #335a96; padding: 6px 8px; font-weight: bold; }
+td { padding: 6px 8px; border-bottom: 1px solid #1f3a66; color: #d5def0; vertical-align: top; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 13pt; background: #061226; border: 1px solid #24406f; color: #cfe2ff; border-radius: 8px; padding: 10px 12px; line-height: 1.38; white-space: pre-wrap; }
+.big { font-size: 34pt; font-weight: bold; color: #fff; } .lab { font-size: 11pt; color: #9fb3d6; }
+.kpis { display: flex; gap: 14px; margin-top: 10px; } .kpis .card { flex: 1; text-align: center; padding: 10px; }
+</style></head><body>
+
+<!-- 1 -->
+<div class="s" style="display:flex;flex-direction:column;justify-content:center">
+  <div class="tag">AI Architecture Design · Capstone</div>
+  <h1 style="font-size:40pt">Mangawy Agent Assist</h1>
+  <p style="font-size:20pt;margin-top:12px;color:#cfe0ff">An in-call RAG assistant for Mahaseel's support &amp; sales agents —<br>cited answers from crop guides, supplier brochures and scanned Arabic contracts,<br><span class="acc">"I don't know" when the sources are silent</span>, and no personal data leaving Egypt.</p>
+  <div class="kpis" style="margin-top:34px;max-width:10.5in">
+    <div class="card"><div class="big">≤ 4 s</div><div class="lab">P95 answer · first sentence ≤ 1.5 s</div></div>
+    <div class="card"><div class="big">≥ 0.90</div><div class="lab">faithfulness gate</div></div>
+    <div class="card"><div class="big">0</div><div class="lab">PII leaks · in-country</div></div>
+    <div class="card"><div class="big">~30%</div><div class="lab">messages at 0 LLM tokens</div></div>
+  </div>
+  <div class="f">Sessions 1–6 unified · repo: ai-architecture-portfolio</div><div class="n">1</div>
+</div>
+
+<!-- 2 -->
+<div class="s">
+  <div class="tag">A · Framing</div><h2>Problem, goals and what wins a conflict</h2>
+  <div class="cols">
+    <div>
+      <h3>Today</h3>
+      <ul><li>Agents search folders while the farmer waits on the line</li>
+      <li>Brochures are images, contracts are scans — Ctrl+F can't read them</li>
+      <li>Different agents give different doses; old brochures get quoted</li>
+      <li>Agronomists interrupted for routine questions</li></ul>
+      <h3 style="margin-top:14px">Goals</h3>
+      <table><tr><td>G1</td><td>Answer during the call</td></tr><tr><td>G2</td><td>Grounded, correct answers</td></tr>
+      <tr><td>G3</td><td>Fewer agronomist interruptions (handoff ≤ 20%)</td></tr><tr><td>G4</td><td>No personal-data incidents (PDPL)</td></tr><tr><td>G5</td><td>Predictable cost</td></tr></table>
+    </div>
+    <div>
+      <h3>Ranked NFRs — rank decides trade-offs</h3>
+      <table><tr><th>#</th><th>NFR</th><th>Scenario</th></tr>
+      <tr><td>1</td><td><b>Correctness</b></td><td>Not in docs → "I don't know" + escalate</td></tr>
+      <tr><td>2</td><td><b>Privacy</b></td><td>No ID/phone in vectors, traces, prompts</td></tr>
+      <tr><td>3</td><td><b>Availability</b></td><td>Vector DB down → token-free fallback</td></tr>
+      <tr><td>4</td><td><b>Latency</b></td><td>20 concurrent → P95 ≤ 4 s</td></tr>
+      <tr><td>5</td><td><b>Cost</b></td><td>Small talk = 0 tokens</td></tr>
+      <tr><td>6</td><td><b>Evolvability</b></td><td>New provider = adapter + config</td></tr></table>
+      <p style="margin-top:12px" class="card">Example: Privacy (#2) beats Cost (#5) → we run a private GPU even though an API is cheaper per token (slide 7).</p>
+    </div>
+  </div><div class="n">2</div>
+</div>
+
+<!-- 3 -->
+<div class="s">
+  <div class="tag">A · Governance</div><h2>Principles enforced in code, decisions in ADRs</h2>
+  <div class="cols">
+    <div>
+      <table><tr><th>#</th><th>Principle</th><th>Enforced by</th></tr>
+      <tr><td>P1</td><td><b>Grounded or silent</b></td><td>rerank ≥ 0.40 · citation + number check</td></tr>
+      <tr><td>P2</td><td><b>Agronomists in the loop</b></td><td>approved docs only · review queue</td></tr>
+      <tr><td>P3</td><td><b>PII never enters RAG</b></td><td>hash-on-write zone · masking · acl</td></tr>
+      <tr><td>P4</td><td><b>Every turn measured</b></td><td>traces · judge sample · CI gate</td></tr>
+      <tr><td>P5</td><td><b>Vendors behind adapters</b></td><td>LLM Gateway · VectorClient · /v1/embed</td></tr></table>
+      <pre style="margin-top:12px">$ python governance/check_principles.py bad_pr_example.json
+FAIL P1 faq_bot gives advice without 'retrieve'
+FAIL P3 faq_bot -> azure leaves Egypt with pii=raw
+...
+BLOCKED: 9 violation(s) of principles P1-P5</pre>
+    </div>
+    <div>
+      <table><tr><th>ADR</th><th>Decision</th></tr>
+      <tr><td>0001</td><td>Private vLLM Qwen2.5-14B in Egypt; Azure failover <b>only pii:none</b>; Gateway + circuit breaker</td></tr>
+      <tr><td>0002</td><td>Qdrant in Egypt, dense + BM25 → RRF (ask Ops first)</td></tr>
+      <tr><td>0003</td><td>Airflow DAGs on own cluster; delta sync by doc_id + hash</td></tr>
+      <tr><td>0004</td><td>Upstream keyed-HMAC hash-on-write + runtime masking</td></tr>
+      <tr><td>0005</td><td>History: 6 turns verbatim + ≤ 300-token summary + slots</td></tr></table>
+      <p style="margin-top:12px">ARB / PDPL: all green except <span class="acc">failover transfer licence</span> (Legal, before Phase 2) and named agronomist owners.</p>
+    </div>
+  </div><div class="n">3</div>
+</div>
+
+<!-- 4 -->
+<div class="s">
+  <div class="tag">B · C1 System context</div><h2>Who uses it, what it touches</h2>
+  <div class="img" style="height:4.7in"><img src="../../diagrams/c1-context.png" style="height:100%"></div>
+  <p style="margin-top:8px">Farmers never touch the system directly — agents relay. Contracts arrive only through Data Engineering's PII zone. The only path abroad is the pii:none failover.</p>
+  <div class="n">4</div>
+</div>
+
+<!-- 5 -->
+<div class="s">
+  <div class="tag">B · C2 Containers &amp; deployment</div><h2>Three services, four stores, one gateway</h2>
+  <div class="cols"><div style="flex:2.1"><div class="img" style="height:5.6in"><img src="../../diagrams/c2-deployment.png" style="height:100%"></div></div>
+  <div><ul style="margin-top:4px">
+    <li><b>Query (RAG)</b> — stateless ×3</li>
+    <li><b>Ingestion</b> — workers 0–8, Airflow</li>
+    <li><b>Embedding</b> — BGE-M3 v1 pinned</li>
+    <li><b>Qdrant · PostgreSQL · Object storage</b></li>
+    <li><b>LLM Gateway</b> → Qwen on 2 × H100 | Azure for pii:none</li></ul>
+    <p class="card" style="margin-top:10px">Day 1: Gateway = <b>module</b>, Qdrant = <b>1 node</b>; GraphRAG, Temporal <b>deferred</b> with triggers.</p></div></div>
+  <div class="n">5</div>
+</div>
+
+<!-- 6 -->
+<div class="s">
+  <div class="tag">B · C3 Dual path</div><h2>Ingest offline, answer online</h2>
+  <div class="cols"><div style="flex:1.45"><div class="img" style="height:5.5in"><img src="../../diagrams/c3-dual-path.png" style="height:100%"></div></div>
+  <div><pre>IN "and for cucumber?" (slot crop=tomato)
+Q1 gate           rag        (0 tokens)
+Q2 safeguard_in   ok
+Q3 context        "NPK 19-19-19 dose per
+                  feddan for cucumber"
+Q4 embed          BGE-M3 v1
+Q5 hybrid         dense+BM25 → RRF → 20
+Q6 rerank         top-5 · 0.66 ≥ 0.40
+Q7 generate       Gateway → Qwen
+Q8 safeguard_out  cited · "40 kg" in chunk
+OUT "Cucumber: 40 kg per feddan in 3
+     applications [supplier-x-npk-19#c1]"</pre>
+  <p style="margin-top:8px;font-size:15pt"><b>Path A:</b> I1 land clean (PII zone) → I2 parse by type (sections · VLM→JSON · clauses) → I3 chunk + metadata + embed → I4 <b>delta sync</b> by hash.</p></div></div>
+  <div class="n">6</div>
+</div>
+
+<!-- 7 -->
+<div class="s">
+  <div class="tag">C · Data, context &amp; capacity</div><h2>Every millisecond and every GB has an owner</h2>
+  <div class="cols">
+    <div>
+      <h3>Latency budget at peak (P95)</h3>
+      <table><tr><td>gate + history + rewrite</td><td>330 ms</td></tr><tr><td>embed + hybrid search + rerank</td><td>260 ms</td></tr>
+      <tr><td>prefill ~5k tokens</td><td>400 ms</td></tr><tr><td><b>first sentence</b></td><td class="ok"><b>≈ 1.2 s</b></td></tr>
+      <tr><td>decode 200 tok @ 68 tok/s</td><td>2.9 s</td></tr><tr><td><b>full answer</b></td><td class="ok"><b>≈ 3.9 s</b> (P50 2.8 s)</td></tr></table>
+      <h3 style="margin-top:12px">History</h3>
+      <p style="font-size:15pt">6 turns verbatim + ≤ 300-token summary + slots → bounded at ~2.1k tokens ≈ 1 GB KV per request.</p>
+    </div>
+    <div>
+      <h3>GPU — six-step sizing</h3>
+      <table>
+      <tr><td>Weights</td><td>14.7B × 2 B ≈ 29.5 GB</td></tr>
+      <tr><td>KV / token</td><td>2×48×8×128×2 B ≈ 0.19 MB → 1 GB/req</td></tr>
+      <tr><td>KV pool / 80 GB</td><td>≈ 38 GB → ~35 concurrent (need 20)</td></tr>
+      <tr><td>Decode ceiling</td><td>BW ÷ (29.5 + 20) GB per step</td></tr>
+      <tr><td>A100 2.0 TB/s</td><td class="bad">~40 tok/s → 5 s ✗</td></tr>
+      <tr><td>H100 3.35 TB/s</td><td class="ok">~68 tok/s → 2.9 s ✓</td></tr>
+      <tr><td>Replicas</td><td><b>2 × H100</b> (N+1), 1 always warm</td></tr>
+      <tr><td>Cost</td><td>≈ $3.65k/mo ≈ <span class="acc">$14 / 1M tokens</span></td></tr></table>
+      <p style="font-size:15pt;margin-top:8px">API is 15–70× cheaper per token — we pay for <b>PDPL (NFR #2)</b>. Levers: 0-token gate, FP8 KV, 7B if evals allow.</p>
+    </div>
+  </div><div class="n">7</div>
+</div>
+
+<!-- 8 -->
+<div class="s">
+  <div class="tag">D · Security &amp; evaluation</div><h2>Safeguards both ways, and a gate nobody can skip</h2>
+  <div class="cols">
+    <div>
+      <table><tr><th>Threat</th><th>Control</th></tr>
+      <tr><td>Direct injection</td><td>Q2 patterns → block (G04)</td></tr>
+      <tr><td>Injection inside a document</td><td>chunks wrapped as DATA; approved docs only</td></tr>
+      <tr><td>PII leak</td><td>hash-on-write + masking; leaks = 0 gate</td></tr>
+      <tr><td>Support reads contracts</td><td>acl filter inside the query (G06/G11)</td></tr>
+      <tr><td>Invented dose</td><td>Q8: numbers must be in a cited chunk</td></tr>
+      <tr><td>Tool writes</td><td>read-only; writes → HITL approval</td></tr></table>
+      <p style="margin-top:10px;font-size:15pt"><b>Online:</b> judge on 10% sample · resolution / handoff / IDK · P95 · cost per conversation → <b>review queue</b> → failure category → fix → <b>new golden case</b>.</p>
+    </div>
+    <div>
+      <h3>Offline gate (14 golden cases, PoC)</h3>
+      <table><tr><th>Metric</th><th>Gate</th><th>Result</th></tr>
+      <tr><td>routing accuracy</td><td>≥ 0.90</td><td class="ok">1.00</td></tr>
+      <tr><td>recall@5</td><td>≥ 0.85</td><td class="ok">1.00</td></tr>
+      <tr><td>nDCG@5 before → after rerank</td><td>uplift</td><td class="ok">0.895 → 1.00</td></tr>
+      <tr><td>faithfulness</td><td>≥ 0.90</td><td class="ok">1.00</td></tr>
+      <tr><td>refusal accuracy</td><td>≥ 0.90</td><td class="ok">1.00</td></tr>
+      <tr><td>PII leaks</td><td>0</td><td class="ok">0</td></tr>
+      <tr><td>judge vs human labels</td><td>≥ 0.80</td><td class="ok">1.00</td></tr></table>
+      <p style="margin-top:8px;font-size:15pt">Judge = Qwen3.8-27B, generator = OpenAI (different families). Threshold 0.40 → 0.2 ⇒ refusal 0.80 ⇒ <span class="bad">BLOCKED</span>.</p>
+    </div>
+  </div><div class="n">8</div>
+</div>
+
+<!-- 9 -->
+<div class="s">
+  <div class="tag">E · Agentic-ready hooks</div><h2>Ready for Round 2 without a rewrite</h2>
+  <div class="cols">
+    <div>
+      <h3>Tool contracts with RBAC in code</h3>
+      <pre>Tool("lookup_stock", read_only=True,
+     allowed_roles={"support","sales"})
+Tool("create_order", read_only=False,
+     allowed_roles={"sales"},
+     requires_approval=True)   # → HITL
+
+support → create_order   → hidden (RoleToolFilter)
+sales   → create_order   → interrupt → approve</pre>
+      <h3 style="margin-top:10px">LLM Gateway</h3>
+      <pre>create_agent(model, middleware=[
+  PIIMiddleware, IndirectInjectionGuard,
+  ModelCallLimit, CircuitBreakerFailover])
+# failover only for pii:none</pre>
+    </div>
+    <div>
+      <h3>State &amp; HITL</h3>
+      <ul><li>Thread state in PostgreSQL by <b>conversation_id</b>: slots, summary, pending clarification → an agent can resume</li>
+      <li><b>HumanInTheLoopMiddleware</b> + checkpointer: the agent pauses on create_order, a supervisor approves or rejects, it resumes; every action audit-logged</li>
+      <li>Tool outputs treated as DATA, schema-validated, traced</li></ul>
+      <h3 style="margin-top:12px">Next</h3>
+      <ul><li>Planner node: RAG + lookup_stock in one turn</li>
+      <li>Golden set gains tool-use cases before any write tool goes live</li></ul>
+    </div>
+  </div><div class="n">9</div>
+</div>
+
+<!-- 10 -->
+<div class="s">
+  <div class="tag">PoC</div><h2>LangChain + OpenAI + Pinecone — or fully offline</h2>
+  <div class="cols">
+    <div style="flex:1.35">
+      <pre style="font-size:12pt">$ cd poc
+$ python -m mangawy_poc.cli demo
+  Path A: 4 docs → 12 chunks → Pinecone (or local)
+  Path B: 13 questions · small talk = 0 tokens
+  HITL: create_order → interrupt → approve / reject
+  Vector DB down → FAQ / handoff, 0 LLM calls
+  LLM down → breaker OPEN → failover / extractive
+  8 turns → compacted, slots kept
+
+$ python -m evals.run_evals    → 14/14 · GATE PASSED
+$ python -m evals.monitor      → KPIs + review queue
+$ python -m pytest -q          → 24 passed</pre>
+    </div>
+    <div>
+      <h3>What the PoC proves</h3>
+      <ul><li>Same component names as C2/C3 (Q1–Q8, I1–I4)</li>
+      <li>Every fallback is token-free and tested</li>
+      <li>The gate blocks a bad threshold change</li>
+      <li>OpenAI + Pinecone via adapters; no keys → offline stand-ins</li></ul>
+      <h3 style="margin-top:12px">Honest limits</h3>
+      <ul><li>Hash embeddings &amp; keyword reranker stand in for BGE-M3 / cross-encoder</li>
+      <li>14 golden cases (target ≥ 50 at go-live)</li>
+      <li>Capacity numbers are planning figures → load test</li></ul>
+    </div>
+  </div><div class="f">Demo video: see README</div><div class="n">10</div>
+</div>
+</body></html>

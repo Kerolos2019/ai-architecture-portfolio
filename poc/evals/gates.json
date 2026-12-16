@@ -1,0 +1,17 @@
+{
+  "_note": "Release gates (Section D). Absolute floors + a regression rule against the saved baseline. Targets set from our own baseline, as Session 6 recommends.",
+  "absolute": {
+    "case_pass_rate": 0.9,
+    "routing_accuracy": 0.9,
+    "recall_at_5": 0.85,
+    "faithfulness": 0.9,
+    "refusal_accuracy": 0.9,
+    "guardrail_catch_rate": 1.0,
+    "judge_calibration_agreement": 0.8,
+    "pii_leaks_max": 0
+  },
+  "regression": {
+    "metrics": ["faithfulness", "recall_at_5", "routing_accuracy"],
+    "max_drop": 0.05
+  }
+}
